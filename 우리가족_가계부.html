@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 가족 가계부</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Malgun Gothic', sans-serif; background: #f0f4f8; color: #333; }
+
+  header {
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: white; padding: 20px 24px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  header h1 { font-size: 22px; }
+  header .month-nav { display: flex; align-items: center; gap: 12px; }
+  header button { background: rgba(255,255,255,0.25); border: none; color: white;
+    padding: 6px 14px; border-radius: 20px; cursor: pointer; font-size: 16px; }
+  header button:hover { background: rgba(255,255,255,0.4); }
+  header .month-label { font-size: 18px; font-weight: bold; min-width: 100px; text-align: center; }
+
+  .summary {
+    display: grid; grid-template-columns: repeat(3, 1fr);
+    gap: 12px; padding: 16px;
+  }
+  .summary-card {
+    background: white; border-radius: 14px; padding: 16px; text-align: center;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+  }
+  .summary-card .label { font-size: 13px; color: #888; margin-bottom: 6px; }
+  .summary-card .amount { font-size: 20px; font-weight: bold; }
+  .income-color { color: #3ecf8e; }
+  .expense-color { color: #f55c5c; }
+  .balance-color { color: #667eea; }
+
+  .tabs {
+    display: flex; margin: 0 16px 12px;
+    background: white; border-radius: 12px; padding: 4px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.07);
+  }
+  .tab {
+    flex: 1; text-align: center; padding: 10px; border-radius: 10px;
+    cursor: pointer; font-size: 14px; font-weight: bold; color: #999; transition: all 0.2s;
+  }
+  .tab.active { background: #667eea; color: white; }
+
+  .section { display: none; padding: 0 16px 80px; }
+  .section.active { display: block; }
+
+  /* 내역 탭 */
+  .add-btn {
+    width: 100%; padding: 14px; background: #667eea; color: white;
+    border: none; border-radius: 12px; font-size: 16px; font-weight: bold;
+    cursor: pointer; margin-bottom: 16px; box-shadow: 0 4px 12px rgba(102,126,234,0.4);
+  }
+  .add-btn:hover { background: #5a6fd8; }
+
+  .modal-overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(0,0,0,0.5); z-index: 100; align-items: flex-end;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: white; width: 100%; border-radius: 20px 20px 0 0;
+    padding: 24px; max-height: 90vh; overflow-y: auto;
+  }
+  .modal h2 { font-size: 18px; margin-bottom: 16px; }
+  .type-toggle { display: flex; gap: 8px; margin-bottom: 16px; }
+  .type-btn {
+    flex: 1; padding: 10px; border: 2px solid #ddd; border-radius: 10px;
+    background: white; font-size: 15px; font-weight: bold; cursor: pointer;
+  }
+  .type-btn.income.active { background: #e8faf3; border-color: #3ecf8e; color: #3ecf8e; }
+  .type-btn.expense.active { background: #fff0f0; border-color: #f55c5c; color: #f55c5c; }
+
+  label { display: block; font-size: 13px; color: #666; margin: 12px 0 4px; }
+  input, select {
+    width: 100%; padding: 12px; border: 1.5px solid #e0e0e0; border-radius: 10px;
+    font-size: 15px; font-family: inherit;
+  }
+  input:focus, select:focus { outline: none; border-color: #667eea; }
+
+  .category-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 8px 0;
+  }
+  .cat-btn {
+    padding: 8px 4px; border: 2px solid #e0e0e0; border-radius: 10px;
+    background: white; cursor: pointer; font-size: 13px; text-align: center;
+  }
+  .cat-btn.active { border-color: #667eea; background: #f0f2ff; color: #667eea; font-weight: bold; }
+
+  .modal-actions { display: flex; gap: 10px; margin-top: 16px; }
+  .btn-cancel {
+    flex: 1; padding: 14px; background: #f0f0f0; border: none;
+    border-radius: 10px; font-size: 15px; cursor: pointer;
+  }
+  .btn-save {
+    flex: 2; padding: 14px; background: #667eea; color: white;
+    border: none; border-radius: 10px; font-size: 15px; font-weight: bold; cursor: pointer;
+  }
+
+  .tx-list { display: flex; flex-direction: column; gap: 8px; }
+  .tx-item {
+    background: white; border-radius: 12px; padding: 14px 16px;
+    display: flex; justify-content: space-between; align-items: center;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+  }
+  .tx-left { display: flex; align-items: center; gap: 12px; }
+  .tx-icon { font-size: 24px; }
+  .tx-info .tx-cat { font-size: 13px; color: #888; }
+  .tx-info .tx-desc { font-size: 15px; font-weight: 600; }
+  .tx-info .tx-date { font-size: 12px; color: #bbb; }
+  .tx-right { display: flex; align-items: center; gap: 10px; }
+  .tx-amount { font-size: 17px; font-weight: bold; }
+  .tx-amount.income { color: #3ecf8e; }
+  .tx-amount.expense { color: #f55c5c; }
+  .tx-del { background: none; border: none; color: #ccc; cursor: pointer; font-size: 18px; }
+  .tx-del:hover { color: #f55c5c; }
+
+  .empty { text-align: center; padding: 40px; color: #bbb; font-size: 15px; }
+
+  /* 카테고리 탭 */
+  .cat-chart-wrap { background: white; border-radius: 14px; padding: 16px; margin-bottom: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.07); }
+  .cat-chart-wrap h3 { font-size: 15px; margin-bottom: 12px; color: #555; }
+  .cat-row { margin-bottom: 12px; }
+  .cat-row-top { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .cat-bar-bg { background: #f0f0f0; border-radius: 10px; height: 10px; }
+  .cat-bar { height: 10px; border-radius: 10px; transition: width 0.4s; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>💰 우리 가족 가계부</h1>
+  <div class="month-nav">
+    <button onclick="changeMonth(-1)">‹</button>
+    <div class="month-label" id="monthLabel"></div>
+    <button onclick="changeMonth(1)">›</button>
+  </div>
+</header>
+
+<div class="summary">
+  <div class="summary-card">
+    <div class="label">수입</div>
+    <div class="amount income-color" id="totalIncome">0원</div>
+  </div>
+  <div class="summary-card">
+    <div class="label">지출</div>
+    <div class="amount expense-color" id="totalExpense">0원</div>
+  </div>
+  <div class="summary-card">
+    <div class="label">잔액</div>
+    <div class="amount balance-color" id="totalBalance">0원</div>
+  </div>
+</div>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('list')">📋 내역</div>
+  <div class="tab" onclick="switchTab('category')">📊 카테고리</div>
+</div>
+
+<!-- 내역 탭 -->
+<div id="tab-list" class="section active">
+  <button class="add-btn" onclick="openModal()">+ 내역 추가</button>
+  <div class="tx-list" id="txList"></div>
+</div>
+
+<!-- 카테고리 탭 -->
+<div id="tab-category" class="section">
+  <div class="cat-chart-wrap">
+    <h3>💸 지출 카테고리</h3>
+    <div id="expenseCatChart"></div>
+  </div>
+  <div class="cat-chart-wrap">
+    <h3>💵 수입 카테고리</h3>
+    <div id="incomeCatChart"></div>
+  </div>
+</div>
+
+<!-- 추가 모달 -->
+<div class="modal-overlay" id="modalOverlay" onclick="closeModal(event)">
+  <div class="modal">
+    <h2>내역 추가</h2>
+    <div class="type-toggle">
+      <button class="type-btn expense active" id="btnExpense" onclick="setType('expense')">💸 지출</button>
+      <button class="type-btn income" id="btnIncome" onclick="setType('income')">💵 수입</button>
+    </div>
+
+    <label>금액</label>
+    <input type="number" id="inputAmount" placeholder="금액 입력" inputmode="numeric">
+
+    <label>카테고리</label>
+    <div class="category-grid" id="categoryGrid"></div>
+
+    <label>메모 (선택)</label>
+    <input type="text" id="inputDesc" placeholder="메모를 입력하세요">
+
+    <label>날짜</label>
+    <input type="date" id="inputDate">
+
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">취소</button>
+      <button class="btn-save" onclick="saveTransaction()">저장</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const CATEGORIES = {
+  expense: [
+    { name: '식비', icon: '🍚' },
+    { name: '카페', icon: '☕' },
+    { name: '교통', icon: '🚌' },
+    { name: '쇼핑', icon: '🛍️' },
+    { name: '육아', icon: '👶' },
+    { name: '의료', icon: '🏥' },
+    { name: '교육', icon: '📚' },
+    { name: '문화', icon: '🎬' },
+    { name: '통신', icon: '📱' },
+    { name: '공과금', icon: '💡' },
+    { name: '외식', icon: '🍽️' },
+    { name: '기타', icon: '📦' },
+  ],
+  income: [
+    { name: '급여', icon: '💼' },
+    { name: '용돈', icon: '🎁' },
+    { name: '부업', icon: '💻' },
+    { name: '투자', icon: '📈' },
+    { name: '환급', icon: '💳' },
+    { name: '기타', icon: '✨' },
+  ]
+};
+
+const CAT_COLORS = ['#667eea','#f55c5c','#3ecf8e','#f7b731','#a29bfe','#fd9644','#26de81','#4bcffa','#fc5c65','#45aaf2','#2bcbba','#fd79a8'];
+
+let currentType = 'expense';
+let selectedCat = '';
+let currentYear = new Date().getFullYear();
+let currentMonth = new Date().getMonth();
+let transactions = JSON.parse(localStorage.getItem('family_budget') || '[]');
+
+function fmt(n) {
+  return Number(n).toLocaleString('ko-KR') + '원';
+}
+
+function changeMonth(d) {
+  currentMonth += d;
+  if (currentMonth > 11) { currentMonth = 0; currentYear++; }
+  if (currentMonth < 0) { currentMonth = 11; currentYear--; }
+  render();
+}
+
+function getMonthTx() {
+  return transactions.filter(t => {
+    const d = new Date(t.date);
+    return d.getFullYear() === currentYear && d.getMonth() === currentMonth;
+  });
+}
+
+function render() {
+  const label = `${currentYear}년 ${currentMonth + 1}월`;
+  document.getElementById('monthLabel').textContent = label;
+
+  const txs = getMonthTx().sort((a, b) => new Date(b.date) - new Date(a.date));
+  const income = txs.filter(t => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  const expense = txs.filter(t => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+
+  document.getElementById('totalIncome').textContent = fmt(income);
+  document.getElementById('totalExpense').textContent = fmt(expense);
+  document.getElementById('totalBalance').textContent = fmt(income - expense);
+
+  // 내역 목록
+  const list = document.getElementById('txList');
+  if (txs.length === 0) {
+    list.innerHTML = '<div class="empty">이번 달 내역이 없어요 😊</div>';
+  } else {
+    list.innerHTML = txs.map(t => {
+      const cats = CATEGORIES[t.type];
+      const cat = cats.find(c => c.name === t.category) || { icon: '📦' };
+      const dateStr = new Date(t.date).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' });
+      return `
+        <div class="tx-item">
+          <div class="tx-left">
+            <div class="tx-icon">${cat.icon}</div>
+            <div class="tx-info">
+              <div class="tx-cat">${t.category}</div>
+              <div class="tx-desc">${t.desc || t.category}</div>
+              <div class="tx-date">${dateStr}</div>
+            </div>
+          </div>
+          <div class="tx-right">
+            <div class="tx-amount ${t.type}">${t.type === 'income' ? '+' : '-'}${fmt(t.amount)}</div>
+            <button class="tx-del" onclick="deleteTx('${t.id}')">✕</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  renderCatChart(txs);
+}
+
+function renderCatChart(txs) {
+  ['expense', 'income'].forEach((type, ti) => {
+    const filtered = txs.filter(t => t.type === type);
+    const total = filtered.reduce((s, t) => s + t.amount, 0);
+    const map = {};
+    filtered.forEach(t => { map[t.category] = (map[t.category] || 0) + t.amount; });
+    const sorted = Object.entries(map).sort((a, b) => b[1] - a[1]);
+    const el = document.getElementById(type === 'expense' ? 'expenseCatChart' : 'incomeCatChart');
+    if (sorted.length === 0) {
+      el.innerHTML = '<div style="color:#bbb;font-size:13px;text-align:center;padding:10px">내역이 없어요</div>';
+      return;
+    }
+    el.innerHTML = sorted.map(([name, amt], i) => {
+      const pct = total ? Math.round(amt / total * 100) : 0;
+      const color = CAT_COLORS[i % CAT_COLORS.length];
+      const cats = CATEGORIES[type];
+      const cat = cats.find(c => c.name === name) || { icon: '📦' };
+      return `
+        <div class="cat-row">
+          <div class="cat-row-top">
+            <span>${cat.icon} ${name}</span>
+            <span style="font-weight:bold">${fmt(amt)} <span style="color:#bbb">(${pct}%)</span></span>
+          </div>
+          <div class="cat-bar-bg"><div class="cat-bar" style="width:${pct}%;background:${color}"></div></div>
+        </div>`;
+    }).join('');
+  });
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((el, i) => {
+    el.classList.toggle('active', (tab === 'list' && i === 0) || (tab === 'category' && i === 1));
+  });
+  document.getElementById('tab-list').classList.toggle('active', tab === 'list');
+  document.getElementById('tab-category').classList.toggle('active', tab === 'category');
+}
+
+function openModal() {
+  selectedCat = '';
+  currentType = 'expense';
+  document.getElementById('btnExpense').classList.add('active');
+  document.getElementById('btnIncome').classList.remove('active');
+  document.getElementById('inputAmount').value = '';
+  document.getElementById('inputDesc').value = '';
+  document.getElementById('inputDate').value = new Date().toISOString().split('T')[0];
+  renderCatGrid();
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal(e) {
+  if (!e || e.target === document.getElementById('modalOverlay')) {
+    document.getElementById('modalOverlay').classList.remove('open');
+  }
+}
+
+function setType(type) {
+  currentType = type;
+  selectedCat = '';
+  document.getElementById('btnExpense').classList.toggle('active', type === 'expense');
+  document.getElementById('btnIncome').classList.toggle('active', type === 'income');
+  renderCatGrid();
+}
+
+function renderCatGrid() {
+  const grid = document.getElementById('categoryGrid');
+  grid.innerHTML = CATEGORIES[currentType].map(c => `
+    <button class="cat-btn ${selectedCat === c.name ? 'active' : ''}" onclick="selectCat('${c.name}')">
+      <div>${c.icon}</div><div>${c.name}</div>
+    </button>`).join('');
+}
+
+function selectCat(name) {
+  selectedCat = name;
+  renderCatGrid();
+}
+
+function saveTransaction() {
+  const amount = parseInt(document.getElementById('inputAmount').value);
+  const date = document.getElementById('inputDate').value;
+  const desc = document.getElementById('inputDesc').value.trim();
+  if (!amount || amount <= 0) { alert('금액을 입력해주세요!'); return; }
+  if (!selectedCat) { alert('카테고리를 선택해주세요!'); return; }
+  if (!date) { alert('날짜를 선택해주세요!'); return; }
+
+  transactions.push({
+    id: Date.now().toString(),
+    type: currentType,
+    amount,
+    category: selectedCat,
+    desc,
+    date
+  });
+  localStorage.setItem('family_budget', JSON.stringify(transactions));
+  closeModal();
+  render();
+}
+
+function deleteTx(id) {
+  if (!confirm('이 내역을 삭제할까요?')) return;
+  transactions = transactions.filter(t => t.id !== id);
+  localStorage.setItem('family_budget', JSON.stringify(transactions));
+  render();
+}
+
+render();
+</script>
+</body>
+</html>
